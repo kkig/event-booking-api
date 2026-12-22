@@ -2,6 +2,13 @@ from .base import *
 
 DEBUG = False
 
+REST_FRAMEWORK = {
+    # Preserves all inherited DRF settings
+    **REST_FRAMEWORK,
+    # Override throttle classes for testing to disable throttling
+    "DEFAULT_THROTTLE_CLASSES": [],
+}
+
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
 
