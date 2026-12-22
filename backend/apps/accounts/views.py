@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -25,12 +26,14 @@ class RegisterView(generics.CreateAPIView):
 
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
+    throttle_classes = [ScopedRateThrottle]
     throttle_scope = "register"
 
 
 class LoginView(TokenObtainPairView):
     """Handle user login with a scoped rate limit."""
 
+    throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
 
@@ -85,6 +88,7 @@ class PasswordResetRequestView(APIView):
 
     # Allow unauthenticated users to request reset
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
     throttle_scope = "password_reset"
 
     def post(self, request, *args, **kwargs):
