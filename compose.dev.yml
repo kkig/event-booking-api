@@ -11,6 +11,9 @@ services:
     volumes:
       - .:/workspace
 
+    environment:
+      REDIS_URL: redis://redis:6379/1
+
     command: >
       uv run python manage.py runserver 0.0.0.0:8000
 
@@ -18,3 +21,7 @@ services:
     ports:
       # Host-side development / pytest
       - "5433:5432"
+
+  redis:
+    image: redis:8.2.1
+    restart: unless-stopped
