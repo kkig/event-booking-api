@@ -4,10 +4,15 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import EmailMessage
+from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import serializers
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 
 from .constants import (
     PASSWORD_RESET_SUBJECT,
@@ -15,6 +20,16 @@ from .constants import (
 )
 
 User = get_user_model()
+
+
+def blacklist_user_refresh_tokens(user):
+    """
+    Blacklists all outstanding refresh tokens for the given user.
+    """
+    outstanding_tokens = OutstandingToken.objects.filter(user=user)
+
+    for outstanding_token in outstanding_tokens:
+        BlacklistedToken.objects.get_or_create(token=outstanding_token)
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -133,9 +148,11 @@ class ChangePasswordSerializer(serializers.Serializer):
             "Validated data should be a dictionary at this point."
         )
 
-        # At this point, Pylane understands self.validated_data is a dict.
-        user.set_password(self.validated_data["new_password1"])
-        user.save()
+        with transaction.atomic():
+            user.set_password(self.validated_data["new_password1"])
+            user.save()
+            blacklist_user_refresh_tokens(user)
+
         return user
 
 
@@ -256,6 +273,14 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         Sets the new password for the user after successful validation.
         """
         user = self.context["user"]
-        user.set_password(self.validated_data["new_password1"])
-        user.save()
+
+        assert isinstance(self.validated_data, dict), (
+            "Validated data should be a dictionary at this point."
+        )
+
+        with transaction.atomic():
+            user.set_password(self.validated_data["new_password1"])
+            user.save()
+            blacklist_user_refresh_tokens(user)
+
         return user
