@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.urls import reverse_lazy
+from django.utils.encoding import force_str
 from rest_framework import status
 
 from apps.accounts.constants import (
@@ -25,7 +26,7 @@ def get_uid_and_token_from_email(user: MyUser):
     # Ensure there's an email in the outbox
     assert len(mail.outbox) >= 1
     # Assuming the latest email is the reset email
-    email_body = mail.outbox[-1].body
+    email_body = force_str(mail.outbox[-1].body)
 
     # Extract UID and token from the email body's reset link
     # This regex looks for patterns like /password-reset-confirm/base64uid/token/
