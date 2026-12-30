@@ -15,6 +15,7 @@ from apps.accounts.models import User as MyUser
 User = get_user_model()
 
 LOGIN_URL = reverse_lazy("accounts:token_obtain_pair")
+REFRESH_TOKEN_URL = reverse_lazy("accounts:token_refresh")
 PASSWORD_RESET_REQUEST_URL = reverse_lazy("accounts:password_reset_request")
 # Note: PASSWORD_RESET_CONFIRM_URL will be built dynamically in tests
 
@@ -59,6 +60,13 @@ def test_password_reset_confirm_success(api_client, organizer_factory):
     user.set_password(old_password)
     user.save()
 
+    # Obtain a refresh token before the password reset.
+    login_response = api_client.post(
+        LOGIN_URL, {"username": user.username, "password": old_password}, format="json"
+    )
+    assert login_response.status_code == status.HTTP_200_OK
+    old_refresh_token = login_response.data["refresh"]
+
     # Request password reset email
     mail.outbox = []
     api_client.post(PASSWORD_RESET_REQUEST_URL, {"email": user_email}, format="json")
@@ -90,6 +98,14 @@ def test_password_reset_confirm_success(api_client, organizer_factory):
 
     assert response.status_code == status.HTTP_200_OK
     assert response.data["detail"] == "Password has been reset successfully."
+
+    # The previously issued refresh token should no longer be accepted.
+    refresh_response = api_client.post(
+        REFRESH_TOKEN_URL,
+        {"refresh": old_refresh_token},
+        format="json",
+    )
+    assert refresh_response.status_code == status.HTTP_401_UNAUTHORIZED
 
     # Verify old password no longer works and new one does
     api_client.credentials()  # Clear credentials

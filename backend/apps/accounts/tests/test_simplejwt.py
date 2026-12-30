@@ -456,6 +456,50 @@ def test_old_access_token_invalid_after_password_change(api_client, organizer_fa
 
 
 @pytest.mark.django_db
+def test_old_refresh_token_invalid_after_password_change(api_client, organizer_factory):
+    """
+    Tests changing a password invalidates previously issued refresh tokens.
+    """
+    old_password = "OldPassword123!"
+    new_password = "NewSecurePassword456!"
+
+    user: MyUser = cast(
+        MyUser, organizer_factory.create(email="refresh_revoke@example.com")
+    )
+    user.set_password(old_password)
+    user.save()
+
+    # Obtain a refresh token before changing the password.
+    login_response = api_client.post(
+        LOGIN_URL,
+        {"username": user.username, "password": old_password},
+        format="json",
+    )
+    assert login_response.status_code == status.HTTP_200_OK
+
+    old_refresh_token = login_response.data["refresh"]
+
+    # Change the password using the authenticated session.
+    api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_response.data['access']}")
+    change_password_response = api_client.post(
+        CHANGE_PASSWORD_URL,
+        {
+            "old_password": old_password,
+            "new_password1": new_password,
+            "new_password2": new_password,
+        },
+        format="json",
+    )
+    assert change_password_response.status_code == status.HTTP_200_OK
+
+    # The previously issued refresh token should no longer be accepted.
+    refresh_response = api_client.post(
+        REFRESH_TOKEN_URL, {"refresh": old_refresh_token}, format="json"
+    )
+    assert refresh_response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
 def test_change_password_incorrect_old_password(api_client, organizer_factory):
     """
     Tests password change fails with an incorrect old password.
